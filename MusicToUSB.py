@@ -12,7 +12,7 @@ from tkinter import ttk, filedialog, messagebox
 import audio_core as core
 
 CONFIG = Path(os.getenv("LOCALAPPDATA", Path.home())) / "MusicToUSB" / "settings.json"
-VERSION = "2.0.0"
+VERSION = "2.0.1"
 
 
 def preferences(path):
@@ -67,7 +67,17 @@ class App(tk.Tk):
     def switch(self, field):
         setattr(self, field, not getattr(self, field))
         self.remember()
-        self.build()
+        if field == "he":
+            self.refresh_language()
+        else:
+            self.build()
+
+    def refresh_language(self):
+        # Keep the widget tree, caret, history and progress intact.
+        for var, en, he in self.translations:
+            var.set(self.t(en, he))
+        if self.status.cget("text") in ("Ready", "מוכן"):
+            self.status.configure(text=self.t("Ready", "מוכן"))
 
     def build(self):
         t = self.t
@@ -97,7 +107,14 @@ class App(tk.Tk):
         s.map("TCheckbutton", background=[("active", bg)], indicatorbackground=[("selected", accent)])
         body = ttk.Frame(self, padding=(26, 18))
         body.pack(fill="both", expand=True)
-        side, other, align = ("right", "left", "e") if self.he else ("left", "right", "w")
+        side, other, align = "left", "right", "w"
+        self.translations = []
+
+        def label_var(en, he):
+            var = tk.StringVar(self, value=t(en, he))
+            self.translations.append((var, en, he))
+            return var
+
         self.controls = []
 
         def row():
@@ -105,8 +122,8 @@ class App(tk.Tk):
             frame.pack(fill="x", pady=5)
             return frame
 
-        def button(parent, label, action, pos=side, main=False, lock=True):
-            b = ttk.Button(parent, text=label, command=action,
+        def button(parent, label, action, pos=side, main=False, lock=True, width=10):
+            b = ttk.Button(parent, textvariable=label, command=action, width=width,
                            style="Main.TButton" if main else "TButton")
             b.pack(side=pos, padx=3)
             if lock:
@@ -116,14 +133,14 @@ class App(tk.Tk):
         head = row()
         ttk.Label(head, text="♫  MusicToUSB", font=("Segoe UI", 22, "bold"),
                   foreground=accent).pack(side=side)
-        button(head, t("עברית", "English"), lambda: self.switch("he"), other)
-        button(head, t("Light", "בהיר") if self.dark else t("Dark", "כהה"),
+        button(head, label_var("עברית", "English"), lambda: self.switch("he"), other)
+        button(head, label_var("Light", "בהיר") if self.dark else label_var("Dark", "כהה"),
                lambda: self.switch("dark"), other)
         line = row()
-        ttk.Label(line, text=t("Paste links, one per line", "הדביקו קישורים, אחד בכל שורה"),
+        ttk.Label(line, textvariable=label_var("Paste links, one per line", "הדביקו קישורים, אחד בכל שורה"),
                   font=font + ("bold",)).pack(side=side)
-        check = ttk.Checkbutton(line, text=t("Download full playlists", "הורדת פלייליסטים מלאים"),
-                                variable=self.playlist)
+        check = ttk.Checkbutton(line, textvariable=label_var("Download full playlists", "הורדת פלייליסטים מלאים"),
+                                variable=self.playlist, width=24)
         check.pack(side=other)
         self.controls.append(check)
         box = dict(bg=panel, fg=fg, insertbackground=accent, borderwidth=0,
@@ -133,9 +150,9 @@ class App(tk.Tk):
         self.input.insert("1.0", text)
         self.controls.append(self.input)
         line = row()
-        for label, var, width in [(t("Format", "פורמט"), self.fmt, 7),
-                                  (t("Quality", "איכות"), self.rate, 7)]:
-            ttk.Label(line, text=label).pack(side=side, padx=7)
+        for label, var, width in [(label_var("Format", "פורמט"), self.fmt, 7),
+                                  (label_var("Quality", "איכות"), self.rate, 7)]:
+            ttk.Label(line, textvariable=label, width=8).pack(side=side, padx=7)
             combo = ttk.Combobox(line, textvariable=var, width=width, state="readonly")
             combo.pack(side=side, padx=5)
             self.controls.append(combo)
@@ -148,21 +165,21 @@ class App(tk.Tk):
         self.unit.pack(side=side)
         self.quality()
         line = row()
-        button(line, t("Save folder…", "תיקיית שמירה…"), self.choose)
-        button(line, t("Open folder", "פתיחת תיקייה"), self.open, other, lock=False)
+        button(line, label_var("Save folder…", "תיקיית שמירה…"), self.choose, width=17)
+        button(line, label_var("Open folder", "פתיחת תיקייה"), self.open, other, lock=False, width=15)
         tk.Entry(line, textvariable=self.folder, state="readonly", readonlybackground=panel,
                  fg=fg, relief="flat", font=("Segoe UI", 10)).pack(fill="x", expand=True, ipady=8, padx=5)
         line = row()
-        button(line, t("Download", "הורדה"), self.download, main=True)
-        button(line, t("Copy audio to USB…", "העתקת שמע ל־USB…"), self.copy)
-        self.cancel = button(line, t("Stop", "עצירה"), self.cancel_job, other, lock=False)
+        button(line, label_var("Download", "הורדה"), self.download, main=True, width=13)
+        button(line, label_var("Copy audio to USB…", "העתקה לכונן חיצוני"), self.copy, width=23)
+        self.cancel = button(line, label_var("Stop", "עצירה"), self.cancel_job, other, lock=False)
         self.cancel.configure(state="disabled")
         self.bar = ttk.Progressbar(body, maximum=100)
         self.bar.pack(fill="x", pady=(10, 4))
         self.status = ttk.Label(body, text=t("Ready", "מוכן"), foreground=accent, wraplength=640)
         self.status.pack(anchor=align, pady=4)
         ttk.Label(body, foreground=muted, font=("Segoe UI", 9),
-                  text=t("Only download audio you have permission to save.",
+                  textvariable=label_var("Only download audio you have permission to save.",
                          "יש להוריד רק תוכן שמותר לכם לשמור.")).pack(side="bottom", anchor=align, pady=5)
         self.log = tk.Text(body, height=5, **box)
         self.log.pack(fill="both", expand=True)

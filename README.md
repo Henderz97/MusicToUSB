@@ -2,9 +2,9 @@
 
 A Windows desktop app for saving audio locally and copying it to a USB drive. English and Hebrew interfaces, light and dark themes, and no preset songs.
 
-**[Download MusicToUSB.exe for Windows x64](https://github.com/Henderz97/MusicToUSB/releases/download/v2.0.0/MusicToUSB.exe)** · [Release notes](https://github.com/Henderz97/MusicToUSB/releases/tag/v2.0.0)
+**[Download MusicToUSB.exe for Windows x64](https://github.com/Henderz97/MusicToUSB/releases/latest/download/MusicToUSB.exe)** · [Release notes](https://github.com/Henderz97/MusicToUSB/releases/latest)
 
-The portable executable includes Python and FFmpeg. It is unsigned. Compare the SHA-256 hash with the release notes before opening it.
+The portable executable includes Python and FFmpeg. Version 2.0.0 is unsigned. Check the release notes and verify the SHA-256 checksum before opening it.
 
 ## Save music
 
@@ -25,7 +25,7 @@ The app remembers the folder, format, quality, language and theme in `%LOCALAPPD
 בחרו **עברית** בראש החלון והדביקו קישור אחד בכל שורה. להורדת רשימה שלמה סמנו **הורדת פלייליסטים מלאים**.
 בחרו פורמט ואיכות, לחצו על **תיקיית שמירה…** ובחרו תיקייה במחשב. לחצו על **הורדה**. התוכנה תזכור את הבחירה גם בהפעלה הבאה.
 
-להעתקת כל קובצי השמע מהתיקייה לכונן חיצוני לחצו על **העתקת שמע ל־USB…** ובחרו יעד. קבצים שונים באותו שם לא יידרסו. יש להוריד רק תוכן שמותר לכם לשמור.
+להעתקת כל קובצי השמע מהתיקייה לכונן חיצוני לחצו על **העתקה לכונן חיצוני** ובחרו יעד. קבצים שונים באותו שם לא יידרסו. יש להוריד רק תוכן שמותר לכם לשמור.
 
 ## Limitations
 
@@ -47,6 +47,12 @@ python -m pip install pyinstaller==6.22.3
 ```
 
 A smoke test exit code of zero means both UI modes initialized and the local tests passed. Tests generate audio and use a loopback HTTP server, temporary folders and simulated playlist entries.
+
+## Code signing policy
+
+[Code signing policy and privacy](SIGNING.md) · [Windows builds](https://github.com/Henderz97/MusicToUSB/actions/workflows/windows.yml)
+
+SignPath integration is pending. For Foundation-signed releases only: Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org/).
 
 ## License
 
