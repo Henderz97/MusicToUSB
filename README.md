@@ -1,26 +1,53 @@
-# MusicToUSB
+# MusicToUSB 2.0
 
-Windows desktop app for saving audio as MP3 and copying it to a USB drive. Use only audio you have permission to download.
+A Windows desktop app for saving audio locally and copying it to a USB drive. English and Hebrew interfaces, light and dark themes, and no preset songs.
 
-## Run from PowerShell
+**[Download MusicToUSB.exe for Windows x64](https://github.com/Henderz97/MusicToUSB/releases/download/v2.0.0/MusicToUSB.exe)** · [Release notes](https://github.com/Henderz97/MusicToUSB/releases/tag/v2.0.0)
 
-Install Python 3.12 with Tkinter, then run these commands in the project folder.
+The portable executable includes Python and FFmpeg. It is unsigned. Compare the SHA-256 hash with the release notes before opening it.
+
+## Save music
+
+1. Paste one HTTP or HTTPS link per line. Use only content you have permission to download.
+2. Enable **Download full playlists** only if you want every available entry. Some playlists can be very large. A video link with a list normally downloads just that video when the option is off.
+3. Select MP3 (128–320 kbps), M4A (AAC, 128–256 kbps) or WAV (16-bit PCM). All outputs use stereo at 44.1 kHz. Higher bitrates cannot restore missing source detail.
+4. Select **Save folder…** and click **Download**. The default is `%USERPROFILE%\Music\MusicToUSB`. A USB drive is optional.
+5. Use **Open folder** to find the files. Their names include a short source identifier and quality so tracks with the same title can coexist.
+
+The app remembers the folder, format, quality, language and theme in `%LOCALAPPDATA%\MusicToUSB\settings.json`. To reuse a v1 library, select its Songs folder. Old files without a source identifier may download again.
+
+## Copy to USB
+
+**Copy audio to USB…** copies all MP3, M4A and WAV files directly inside the save folder to a MusicToUSB subfolder at the destination. Identical files are verified with SHA-256. Different files with matching names are skipped and reported. Wait for completion, then safely eject the drive.
+
+## הוראות בעברית
+
+בחרו **עברית** בראש החלון והדביקו קישור אחד בכל שורה. להורדת רשימה שלמה סמנו **הורדת פלייליסטים מלאים**.
+בחרו פורמט ואיכות, לחצו על **תיקיית שמירה…** ובחרו תיקייה במחשב. לחצו על **הורדה**. התוכנה תזכור את הבחירה גם בהפעלה הבאה.
+
+להעתקת כל קובצי השמע מהתיקייה לכונן חיצוני לחצו על **העתקת שמע ל־USB…** ובחרו יעד. קבצים שונים באותו שם לא יידרסו. יש להוריד רק תוכן שמותר לכם לשמור.
+
+## Limitations
+
+Availability depends on the source site and yt-dlp. Some YouTube links need an external JavaScript runtime such as [Deno](https://deno.com/) on PATH. The executable includes yt-dlp-ejs but no runtime. Progress and speed depend on information reported by the server. Stop can wait for an active request, copy or conversion to finish.
+
+## Run and build from source
+
+Use Windows x64 and Python 3.12 with Tkinter. In PowerShell, from the project directory:
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe MusicToUSB.py
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python MusicToUSB.py
+python -m unittest -v
+python -m pip install pyinstaller==6.22.3
+.\build.ps1
+(Start-Process .\dist\MusicToUSB.exe -ArgumentList '--smoke-test' -Wait -PassThru).ExitCode
 ```
 
-## Save and copy music
+A smoke test exit code of zero means both UI modes initialized and the local tests passed. Tests generate audio and use a loopback HTTP server, temporary folders and simulated playlist entries.
 
-1. Paste individual video or audio links, or select one of the three optional example songs.
-2. Select **Download MP3s**. The default destination is the Songs folder beside the script.
-3. Select **Copy saved MP3s to USB** and choose the drive. This copies **all MP3 files in the save folder** into MusicToUSB on the drive.
-4. Wait for verification before safely ejecting the drive.
+## License
 
-The app checks copies with SHA-256. Downloads depend on source availability. Playlist-only links are unsupported.
-
-## Offline test
-
-Run `.\.venv\Scripts\python.exe test_naming.py` to test title cleanup, MP3 conversion and duplicate handling using synthetic audio.
+MusicToUSB source code is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY.md) for components distributed with the executable.

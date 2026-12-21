@@ -1,370 +1,377 @@
-"""Small Windows audio downloader. Use for audio you are entitled to download."""
-import ctypes
-import hashlib
-import html
+"""MusicToUSB 2.0.0 • Windows desktop application."""
 import json
+import locale
 import os
 from pathlib import Path
 import queue
-import re
-import shutil
-import subprocess
 import sys
-import tempfile
 import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
-from urllib.parse import urlparse, parse_qs
 
-import imageio_ffmpeg
-import yt_dlp
+import audio_core as core
 
-BASE = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
-STARTERS = [
-    ('מי שמאמין', 'https://www.youtube.com/watch?v=fsjVJKgjRuw'),
-    ('צליל מיתר', 'https://www.youtube.com/watch?v=oKLLyDOczbY'),
-    ('יפה שלי', 'https://www.youtube.com/watch?v=-ZWUycv07d0'),
-]
+CONFIG = Path(os.getenv("LOCALAPPDATA", Path.home())) / "MusicToUSB" / "settings.json"
+VERSION = "2.0.0"
 
 
-def removable_drives():
-    if os.name != 'nt':
-        return []
-    return [f'{letter}:\\' for letter in 'DEFGHIJKLMNOPQRSTUVWXYZ'
-            if ctypes.windll.kernel32.GetDriveTypeW(f'{letter}:\\') == 2]
-
-
-def valid_url(value):
+def preferences(path):
     try:
-        parsed = urlparse(value)
-        return parsed.scheme in ('https', 'http') and bool(parsed.hostname)
-    except ValueError:
-        return False
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (ValueError, OSError):
+        return {}
 
 
-def parse_links(text):
-    text = re.sub(r'\\([_&])', r'\1', html.unescape(text))
-    text = re.sub(r'\[[^\]]*\]\(([^\s)]+)\)', r'\1', text)
-    urls = []
-    for value in text.split():
-        value = value.strip('<>')
-        if re.match(r'^(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)/', value, re.I):
-            value = 'https://' + value
-        if not valid_url(value):
-            raise ValueError(f'Invalid link: {value}\nPaste a YouTube link or an http/https audio link.')
-        parsed = urlparse(value)
-        video = None
-        if parsed.hostname in ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'):
-            video = parse_qs(parsed.query).get('v', [None])[0]
-        elif parsed.hostname in ('youtu.be', 'www.youtu.be'):
-            video = parsed.path.strip('/')
-        if video and re.fullmatch(r'[\w-]{11}', video):
-            value = 'https://www.youtube.com/watch?v=' + video
-        if value not in urls:
-            urls.append(value)
-    return urls
-
-
-def song_title(info):
-    title = info.get('track') or info.get('title') or 'Audio'
-    title = re.sub(r'\([^)]*\)|\[[^]]*\]', '', title)
-    title = re.sub(r'אייל גולן|Eyal Golan|הקליפ הרשמי|קליפ רשמי', '', title, flags=re.I)
-    artist = info.get('artist')
-    if artist and title.casefold().startswith(artist.casefold() + ' - '):
-        title = title[len(artist) + 3:]
-    title = re.sub(r'\s+', ' ', title).strip(' -–—.')
-    title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', title)[:100].strip(' .') or 'Audio'
-    if re.fullmatch(r'CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]', title, flags=re.I):
-        title = '_' + title
-    return title
-
-
-def download_one(url, folder, report, stopped):
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    library_path = BASE / 'song-library.json'
-    if library_path.exists():
-        try:
-            library = json.loads(library_path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            library = []
-        for row in library:
-            if row.get('url') == url:
-                saved = folder / Path(row.get('file', '')).name
-                if saved.is_file() and saved.suffix.lower() == '.mp3':
-                    report(f'Already saved: {saved.name}')
-                    return saved
-    key = hashlib.sha256(url.encode()).hexdigest()[:12]
-    # Match square brackets literally.
-    existing = [p for p in folder.glob('*.mp3') if p.name.endswith(f'[{key}].mp3')]
-    if existing:
-        report(f'Already saved: {existing[0].name}')
-        return existing[0]
-
-    class Logger:
-        def debug(self, message):
-            pass
-        def warning(self, message):
-            report('Note: ' + message)
-        def error(self, message):
-            report(message)
-
-    def progress(data):
-        if stopped.is_set():
-            raise RuntimeError('Stopped')
-
-    with tempfile.TemporaryDirectory(prefix='music-usb-') as temp:
-        opts = {
-            'format': 'bestaudio/best', 'noplaylist': True,
-            'outtmpl': str(Path(temp) / 'source.%(ext)s'),
-            'quiet': True, 'logger': Logger(), 'progress_hooks': [progress],
-            'socket_timeout': 20, 'retries': 1, 'fragment_retries': 1,
-            'windowsfilenames': True,
-        }
-        with yt_dlp.YoutubeDL(opts) as downloader:
-            info = downloader.extract_info(url, download=False)
-            if not info or info.get('_type') in ('playlist', 'multi_video'):
-                raise ValueError('Please use a single video link, not a playlist-only link.')
-            title = song_title(info)
-            target = folder / f'{title}.mp3'
-            if target.exists():
-                report(f'Skipped: {target.name} already exists; existing file kept.')
-                return target
-            if stopped.is_set():
-                raise RuntimeError('Stopped')
-            downloader.process_info(info)
-            source = Path(downloader.prepare_filename(info))
-        if stopped.is_set():
-            raise RuntimeError('Stopped')
-        # FFmpeg writes a temporary file on the destination volume before publication.
-        fd, partial = tempfile.mkstemp(prefix='.converting-', suffix='.mp3', dir=folder)
-        os.close(fd)
-        try:
-            report('Converting: ' + title)
-            result = subprocess.run([
-                imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-hide_banner',
-                '-loglevel', 'error', '-y', '-i', str(source), '-vn',
-                '-codec:a', 'libmp3lame', '-b:a', '192k', '-ar', '44100',
-                '-ac', '2', '-id3v2_version', '3', '-metadata', f'title={title}',
-                partial,
-            ], capture_output=True, timeout=600,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-            if result.returncode:
-                raise RuntimeError(result.stderr.decode('utf-8', errors='replace')[-1200:])
-            if stopped.is_set():
-                raise RuntimeError('Stopped')
-            if target.exists():
-                raise FileExistsError(f'File already exists: {target.name}')
-            Path(partial).rename(target)
-        finally:
-            Path(partial).unlink(missing_ok=True)
-    report('Saved: ' + target.name)
-    return target
-
-
-def file_hash(path):
-    with open(path, 'rb') as handle:
-        return hashlib.file_digest(handle, 'sha256').hexdigest()
-
-
-def copy_tracks(tracks, destination, report, stopped):
-    destination = Path(destination)
-    destination.mkdir(parents=True, exist_ok=True)
-    for source in tracks:
-        if stopped.is_set():
-            return
-        target = destination / source.name
-        if target.exists():
-            if file_hash(source) == file_hash(target):
-                report('Already on USB: ' + source.name)
-                continue
-            raise FileExistsError('A different file already uses this name: ' + target.name)
-        if shutil.disk_usage(destination).free < source.stat().st_size + 1024 * 1024:
-            raise OSError('Not enough free space on the USB drive.')
-        fd, temp = tempfile.mkstemp(prefix='.copying-', dir=destination)
-        os.close(fd)
-        try:
-            shutil.copyfile(source, temp)
-            if file_hash(source) != file_hash(temp):
-                raise OSError('Copy verification failed: ' + source.name)
-            Path(temp).rename(target)
-        finally:
-            Path(temp).unlink(missing_ok=True)
-        report('Copied and verified: ' + source.name)
+def save(data, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
 
 
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('Music to USB')
-        self.geometry('850x690')
-        self.minsize(700, 610)
+        self.title("MusicToUSB   •   " + VERSION)
+        self.geometry("850x700")
+        self.minsize(710, 620)
+        data = preferences(CONFIG)
+        default_he = (locale.getlocale()[0] or "").lower().startswith(("he", "iw"))
+        self.he = bool(data.get("he", default_he))
+        self.dark = bool(data.get("dark", True))
+        self.folder = tk.StringVar(value=data.get("folder") or str(Path.home() / "Music" / "MusicToUSB"))
+        fmt = data.get("format", "MP3")
+        self.fmt = tk.StringVar(value=fmt if fmt in core.FORMATS else "MP3")
+        self.rate = tk.StringVar(value=data.get("rate", "192"))
+        self.playlist = tk.BooleanVar(value=False)
         self.events = queue.Queue()
-        self.stopped = threading.Event()
+        self.stop = threading.Event()
         self.busy = False
-        self.folder = tk.StringVar(value=str(BASE / 'Songs'))
-        self.status = tk.StringVar(value='Ready — paste links or select a song')
-        style = ttk.Style(self)
-        style.theme_use('clam')
-        style.configure('TButton', padding=8)
-        style.configure('TLabel', font=('Segoe UI', 10))
-        body = ttk.Frame(self, padding=22)
-        body.pack(fill='both', expand=True)
-        ttk.Label(body, text='Music to USB', font=('Segoe UI', 23, 'bold')).pack(anchor='w')
-        ttk.Label(body, text='אייל גולן  •  Eyal Golan', font=('Segoe UI', 14)).pack(anchor='w', pady=(3, 12))
-        self.selections = []
-        for title, url in STARTERS:
-            checked = tk.BooleanVar(value=False)
-            ttk.Checkbutton(body, text=title, variable=checked).pack(anchor='w', pady=3)
-            self.selections.append((checked, url))
-        ttk.Label(body, text='Add video or direct audio links (one per line):').pack(anchor='w', pady=(14, 4))
-        self.links = tk.Text(body, height=4, font=('Segoe UI', 10), wrap='word')
-        self.links.pack(fill='x')
-        ttk.Label(body, text='Video links download one track each, even when they include a mix.').pack(anchor='w', pady=4)
-        row = ttk.Frame(body)
-        row.pack(fill='x', pady=8)
-        ttk.Entry(row, textvariable=self.folder).pack(side='left', fill='x', expand=True)
-        ttk.Button(row, text='Save folder…', command=self.choose_folder).pack(side='left', padx=(8, 0))
-        actions = ttk.Frame(body)
-        actions.pack(fill='x', pady=8)
-        self.download_button = ttk.Button(actions, text='Download MP3s', command=self.start_download)
-        self.download_button.pack(side='left')
-        self.copy_button = ttk.Button(actions, text='Copy saved MP3s to USB…', command=self.start_copy)
-        self.copy_button.pack(side='left', padx=8)
-        ttk.Button(actions, text='Stop', command=self.stop).pack(side='left')
-        ttk.Button(actions, text='Open folder', command=self.open_folder).pack(side='right')
-        ttk.Label(body, textvariable=self.status, wraplength=760).pack(anchor='w', pady=(8, 4))
-        self.log = tk.Text(body, height=10, font=('Segoe UI', 9), wrap='word', state='disabled')
-        self.log.pack(fill='both', expand=True)
-        ttk.Label(body, text='MP3 • 192 kbps • 44.1 kHz stereo. Download only audio you are entitled to save.',
-                  wraplength=760).pack(anchor='w', pady=(10, 0))
-        self.protocol('WM_DELETE_WINDOW', self.close)
-        self.after(100, self.poll)
+        self.style = ttk.Style(self)
+        self.style.theme_use("clam")
+        self.build()
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.after(80, self.poll)
 
-    def report(self, text):
-        self.events.put(('log', text))
+    def t(self, en, he):
+        return he if self.he else en
 
-    def poll(self):
+    def remember(self):
         try:
-            while True:
-                kind, text = self.events.get_nowait()
-                if kind == 'done':
-                    self.busy = False
-                    self.download_button.configure(state='normal')
-                    self.copy_button.configure(state='normal')
-                    self.status.set(text)
-                else:
-                    self.log.configure(state='normal')
-                    self.log.insert('end', text + '\n')
-                    self.log.see('end')
-                    self.log.configure(state='disabled')
-        except queue.Empty:
-            pass
-        self.after(100, self.poll)
+            save(dict(folder=self.folder.get(), he=self.he, dark=self.dark,
+                      format=self.fmt.get(), rate=self.rate.get()), CONFIG)
+        except OSError as exc:
+            messagebox.showwarning(self.t("Settings", "הגדרות"), str(exc))
 
-    def launch(self, work):
+    def switch(self, field):
+        setattr(self, field, not getattr(self, field))
+        self.remember()
+        self.build()
+
+    def build(self):
+        t = self.t
+        text = self.input.get("1.0", "end-1c") if hasattr(self, "input") else ""
+        log = self.log.get("1.0", "end-1c") if hasattr(self, "log") else ""
+        for w in self.winfo_children():
+            w.destroy()
+        bg, panel, fg, muted, accent, hover = (
+            ("#101824", "#1c293a", "#f2f7fa", "#adc0d5", "#52e2bd", "#2b4056")
+            if self.dark else ("#f1f5fa", "#ffffff", "#122139", "#455873", "#00745d", "#d9e6ef"))
+        self.configure(bg=bg)
+        self.option_add("*TCombobox*Listbox.background", panel)
+        self.option_add("*TCombobox*Listbox.foreground", fg)
+        s = self.style
+        font = ("Segoe UI", 11)
+        s.configure(".", background=bg, foreground=fg, font=font, borderwidth=0)
+        s.configure("TButton", background=panel, padding=(13, 8))
+        s.map("TButton", background=[("active", hover)], foreground=[("disabled", muted)])
+        s.configure("Main.TButton", background=accent, foreground=bg, font=font + ("bold",))
+        s.map("Main.TButton", background=[("disabled", panel), ("active", accent)],
+              foreground=[("disabled", muted), ("active", bg)])
+        s.configure("TProgressbar", troughcolor=panel, background=accent,
+                    bordercolor=panel, lightcolor=accent, darkcolor=accent)
+        s.configure("TCombobox", arrowcolor=fg, padding=6, background=panel)
+        s.map("TCombobox", fieldbackground=[("readonly", panel)], foreground=[("readonly", fg)],
+              selectbackground=[("readonly", panel)], selectforeground=[("readonly", fg)])
+        s.map("TCheckbutton", background=[("active", bg)], indicatorbackground=[("selected", accent)])
+        body = ttk.Frame(self, padding=(26, 18))
+        body.pack(fill="both", expand=True)
+        side, other, align = ("right", "left", "e") if self.he else ("left", "right", "w")
+        self.controls = []
+
+        def row():
+            frame = ttk.Frame(body)
+            frame.pack(fill="x", pady=5)
+            return frame
+
+        def button(parent, label, action, pos=side, main=False, lock=True):
+            b = ttk.Button(parent, text=label, command=action,
+                           style="Main.TButton" if main else "TButton")
+            b.pack(side=pos, padx=3)
+            if lock:
+                self.controls.append(b)
+            return b
+
+        head = row()
+        ttk.Label(head, text="♫  MusicToUSB", font=("Segoe UI", 22, "bold"),
+                  foreground=accent).pack(side=side)
+        button(head, t("עברית", "English"), lambda: self.switch("he"), other)
+        button(head, t("Light", "בהיר") if self.dark else t("Dark", "כהה"),
+               lambda: self.switch("dark"), other)
+        line = row()
+        ttk.Label(line, text=t("Paste links, one per line", "הדביקו קישורים, אחד בכל שורה"),
+                  font=font + ("bold",)).pack(side=side)
+        check = ttk.Checkbutton(line, text=t("Download full playlists", "הורדת פלייליסטים מלאים"),
+                                variable=self.playlist)
+        check.pack(side=other)
+        self.controls.append(check)
+        box = dict(bg=panel, fg=fg, insertbackground=accent, borderwidth=0,
+                   padx=12, pady=9, font=("Segoe UI", 10), wrap="word", undo=True)
+        self.input = tk.Text(body, height=4, **box)
+        self.input.pack(fill="x")
+        self.input.insert("1.0", text)
+        self.controls.append(self.input)
+        line = row()
+        for label, var, width in [(t("Format", "פורמט"), self.fmt, 7),
+                                  (t("Quality", "איכות"), self.rate, 7)]:
+            ttk.Label(line, text=label).pack(side=side, padx=7)
+            combo = ttk.Combobox(line, textvariable=var, width=width, state="readonly")
+            combo.pack(side=side, padx=5)
+            self.controls.append(combo)
+            if var is self.fmt:
+                combo.configure(values=list(core.FORMATS))
+                combo.bind("<<ComboboxSelected>>", self.quality)
+            else:
+                self.rates = combo
+        self.unit = ttk.Label(line, foreground=muted)
+        self.unit.pack(side=side)
+        self.quality()
+        line = row()
+        button(line, t("Save folder…", "תיקיית שמירה…"), self.choose)
+        button(line, t("Open folder", "פתיחת תיקייה"), self.open, other, lock=False)
+        tk.Entry(line, textvariable=self.folder, state="readonly", readonlybackground=panel,
+                 fg=fg, relief="flat", font=("Segoe UI", 10)).pack(fill="x", expand=True, ipady=8, padx=5)
+        line = row()
+        button(line, t("Download", "הורדה"), self.download, main=True)
+        button(line, t("Copy audio to USB…", "העתקת שמע ל־USB…"), self.copy)
+        self.cancel = button(line, t("Stop", "עצירה"), self.cancel_job, other, lock=False)
+        self.cancel.configure(state="disabled")
+        self.bar = ttk.Progressbar(body, maximum=100)
+        self.bar.pack(fill="x", pady=(10, 4))
+        self.status = ttk.Label(body, text=t("Ready", "מוכן"), foreground=accent, wraplength=640)
+        self.status.pack(anchor=align, pady=4)
+        ttk.Label(body, foreground=muted, font=("Segoe UI", 9),
+                  text=t("Only download audio you have permission to save.",
+                         "יש להוריד רק תוכן שמותר לכם לשמור.")).pack(side="bottom", anchor=align, pady=5)
+        self.log = tk.Text(body, height=5, **box)
+        self.log.pack(fill="both", expand=True)
+        self.log.insert("1.0", log)
+        self.log.configure(state="disabled")
+        self.input.focus_set()
+
+    def quality(self, event=None):
+        rates = core.FORMATS[self.fmt.get()][1:]
+        self.rates.configure(values=rates)
+        if self.rate.get() not in rates:
+            self.rate.set("192" if "192" in rates else rates[0])
+        self.unit.configure(text="kbps" if len(rates) > 1 else "16 bit • 44.1 kHz")
+
+    def choose(self):
+        folder = filedialog.askdirectory(initialdir=self.folder.get())
+        if folder:
+            self.folder.set(folder)
+            self.remember()
+
+    def open(self):
+        try:
+            folder = Path(self.folder.get())
+            folder.mkdir(parents=True, exist_ok=True)
+            os.startfile(folder)
+        except OSError as exc:
+            messagebox.showerror("MusicToUSB", str(exc))
+
+    def launch(self, job):
+        self.remember()
+        self.stop.clear()
         self.busy = True
-        self.stopped.clear()
-        self.download_button.configure(state='disabled')
-        self.copy_button.configure(state='disabled')
-        self.status.set('Working…')
+        self.lock(True)
+        self.status.configure(text=self.t("Starting…", "מתחיל…"))
+        self.bar.configure(value=0)
+
         def worker():
             try:
-                result = work()
-            except Exception as error:
-                self.report(str(error))
-                result = 'Stopped' if self.stopped.is_set() else 'Could not finish — see details above.'
-            self.events.put(('done', result))
+                result = job()
+            except Exception as exc:
+                self.note(str(exc))
+                result = self.t("Operation failed", "הפעולה נכשלה")
+            if self.stop.is_set():
+                result = self.t("Stopped", "נעצר")
+            self.events.put(("done", result, 0 if self.stop.is_set() else None))
         threading.Thread(target=worker, daemon=True).start()
 
-    def choose_folder(self):
-        chosen = filedialog.askdirectory(initialdir=self.folder.get())
-        if chosen:
-            self.folder.set(chosen)
+    def lock(self, busy):
+        for widget in self.controls:
+            normal = "readonly" if isinstance(widget, ttk.Combobox) else "normal"
+            widget.configure(state="disabled" if busy else normal)
+        self.cancel.configure(state="normal" if busy else "disabled")
 
-    def open_folder(self):
-        folder = Path(self.folder.get())
-        folder.mkdir(parents=True, exist_ok=True)
-        os.startfile(folder)
+    def note(self, text):
+        self.events.put(("log", text, None))
 
-    def start_download(self):
-        urls = [url for checked, url in self.selections if checked.get()]
+    def poll(self):
+        for _ in range(100):
+            try:
+                kind, text, percent = self.events.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "done":
+                self.busy = False
+                self.lock(False)
+            if kind != "log":
+                self.status.configure(text=text)
+                if percent is not None:
+                    self.bar.configure(value=percent)
+            if kind != "progress":
+                self.log.configure(state="normal")
+                self.log.insert("end", text + "\n")
+                self.log.see("end")
+                self.log.configure(state="disabled")
+        self.after(80, self.poll)
+
+    def download(self):
+        t = self.t
         try:
-            urls += parse_links(self.links.get('1.0', 'end'))
-        except ValueError as error:
-            messagebox.showerror('Check this link', str(error))
+            urls = core.links(self.input.get("1.0", "end"))
+        except ValueError:
+            messagebox.showerror("MusicToUSB", t("Enter valid HTTP or HTTPS links.",
+                                                "יש להזין קישורי HTTP או HTTPS תקינים."))
             return
-        urls = list(dict.fromkeys(urls))
-        if not urls or any(not valid_url(url) for url in urls):
-            messagebox.showerror('Links', 'Select a song or enter valid http/https links.')
-            return
-        folder = self.folder.get()
-        def work():
-            completed = failed = 0
-            for index, url in enumerate(urls, 1):
-                if self.stopped.is_set():
-                    break
-                self.report(f'[{index}/{len(urls)}] {url}')
-                try:
-                    download_one(url, folder, self.report, self.stopped)
-                    completed += 1
-                except Exception as error:
-                    if self.stopped.is_set():
-                        break
-                    failed += 1
-                    self.report('Could not download: ' + str(error))
-            return f'{"Stopped. " if self.stopped.is_set() else ""}{completed} saved / already present; {failed} failed.'
-        self.launch(work)
+        folder, fmt, rate = Path(self.folder.get()), self.fmt.get(), self.rate.get()
+        playlists = self.playlist.get()
 
-    def start_copy(self):
-        tracks = sorted(Path(self.folder.get()).glob('*.mp3'))
-        if not tracks:
-            messagebox.showinfo('No songs yet', 'Download some songs first.')
+        def job():
+            saved = skipped = failed = 0
+            seen = set()
+
+            def progress(pct, speed):
+                label = t("Downloading", "מוריד")
+                if pct == -1:
+                    label = t("Converting", "ממיר") + " · " + fmt
+                else:
+                    if pct is not None:
+                        label += f"  {pct:.0f}%"
+                    label += f"   {speed / 1048576:.2f} MiB/s"
+                self.events.put(("progress", f"#{len(seen)}   {label}", 100 if pct == -1 else pct or 0))
+
+            for url in urls:
+                if self.stop.is_set():
+                    break
+                try:
+                    self.events.put(("progress", t("Reading links…", "קורא קישורים…"), 0))
+                    for item in core.expand(url, playlists, self.stop):
+                        if self.stop.is_set():
+                            break
+                        if not item:
+                            failed += 1
+                            self.note(t("Unavailable entry", "פריט לא זמין"))
+                            continue
+                        key = core.identity(item)
+                        if key in seen:
+                            skipped += 1
+                            continue
+                        seen.add(key)
+                        try:
+                            path, new = core.download(item, folder, fmt, rate, self.stop, progress)
+                            saved += int(new)
+                            skipped += int(not new)
+                            self.note(("✓ " if new else "↷ ") + path.name)
+                        except Exception as exc:
+                            if self.stop.is_set():
+                                break
+                            failed += 1
+                            self.note("× " + str(exc))
+                except Exception as exc:
+                    failed += 1
+                    self.note("× " + str(exc))
+            return t(f"Saved {saved}   •   Skipped {skipped}   •   Failed {failed}",
+                     f"נשמרו {saved}   •   דולגו {skipped}   •   נכשלו {failed}")
+        self.launch(job)
+
+    def copy(self):
+        t = self.t
+        folder = Path(self.folder.get())
+        try:
+            files = sorted(p for p in folder.glob("*") if p.is_file() and
+                           p.suffix[1:].upper() in core.FORMATS)
+        except OSError as exc:
+            messagebox.showerror("MusicToUSB", str(exc))
             return
-        drives = removable_drives()
-        chosen = filedialog.askdirectory(title='Choose your USB drive or a folder on it',
-                                         initialdir=drives[0] if drives else None)
+        n = len(files)
+        if not n:
+            messagebox.showinfo("MusicToUSB", t("No audio files here.", "אין קובצי שמע בתיקייה."))
+            return
+        chosen = filedialog.askdirectory(title=t(f"Copy all {n} files to a drive or folder",
+                                                  f"בחירת יעד להעתקת כל {n} הקבצים"))
         if not chosen:
             return
-        destination = Path(chosen) / 'MusicToUSB'
-        def work():
-            copy_tracks(tracks, destination, self.report, self.stopped)
-            return 'Stopped' if self.stopped.is_set() else f'{len(tracks)} MP3s verified in {destination}. Safely eject before unplugging.'
-        self.launch(work)
+        dest = Path(chosen) / "MusicToUSB"
+        if dest.resolve() == folder.resolve():
+            messagebox.showwarning("MusicToUSB", t("Choose another destination.", "בחרו יעד אחר."))
+            return
 
-    def stop(self):
-        self.stopped.set()
-        if self.busy:
-            self.status.set('Stopping after the current network or conversion operation…')
+        def report(i, kind, name):
+            label = {"error": t("Error", "שגיאה"), "verified": t("Verified", "אומת"),
+                     "conflict": t("Name conflict, skipped", "שם קיים, הקובץ דולג")}[kind]
+            self.note(f"{label} · {name}")
+            self.events.put(("progress", f"{i} / {n}", i * 100 / n))
+
+        def job():
+            good, failed = core.copy_all(files, dest, self.stop, report)
+            return t(f"Verified {good}   •   Not copied {failed}",
+                     f"אומתו {good}   •   לא הועתקו {failed}")
+        self.launch(job)
+
+    def cancel_job(self):
+        self.stop.set()
+        self.status.configure(text=self.t("Stopping after the current operation…",
+                                          "עוצר בסיום הפעולה הנוכחית…"))
 
     def close(self):
         if self.busy:
-            self.stop()
-            messagebox.showinfo('Stopping', 'Please wait for the current operation to stop, then close the app.')
-        else:
-            self.destroy()
+            self.cancel_job()
+            return
+        self.remember()
+        self.destroy()
 
 
-if __name__ == '__main__':
-    if '--download-starters' in sys.argv:
-        failures = 0
-        for title, url in STARTERS:
-            try:
-                download_one(url, BASE / 'Songs', print, threading.Event())
-            except Exception as error:
-                failures += 1
-                print(f'Failed: {title}: {error}')
-        sys.exit(1 if failures else 0)
-    elif '--smoke-test' in sys.argv:
-        app = App()
+if __name__ == "__main__":
+    app = App()
+    if "--smoke-test" in sys.argv:
+        app.withdraw()
         app.update()
+        for hebrew in (True, False):
+            app.he = hebrew
+            app.dark = hebrew
+            app.build()
+            app.update()
+        assert Path(core.imageio_ffmpeg.get_ffmpeg_exe()).is_file()
         app.destroy()
-        print('UI initialized successfully')
+        # Exercise the packaged audio pipeline without touching any music library.
+        import contextlib
+        import io
+        import unittest
+        import test_naming
+        sink = io.StringIO()
+        with contextlib.redirect_stderr(sink), contextlib.redirect_stdout(sink):
+            suite = unittest.defaultTestLoader.loadTestsFromModule(test_naming)
+            result = unittest.TextTestRunner(stream=sink).run(suite)
+        import tempfile
+        (Path(tempfile.gettempdir()) / "MusicToUSB-test.log").write_text(
+            sink.getvalue(), encoding="utf-8")
+        if not result.wasSuccessful() or result.testsRun < 5:
+            if sys.stderr:
+                print(sink.getvalue(), file=sys.stderr)
+            sys.exit(1)
     else:
-        app = App()
-        if '--links-file' in sys.argv:
-            index = sys.argv.index('--links-file')
-            app.links.insert('1.0', Path(sys.argv[index + 1]).read_text(encoding='utf-8-sig'))
-            for checked, url in app.selections:
-                checked.set(False)
         app.mainloop()
