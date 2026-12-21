@@ -6,11 +6,11 @@ A Windows desktop app for saving audio locally and copying it to a USB drive. En
 
 **[Download MusicToUSB.exe for Windows x64](https://github.com/Henderz97/MusicToUSB/releases/latest/download/MusicToUSB.exe)** · [Release notes](https://github.com/Henderz97/MusicToUSB/releases/latest)
 
-The portable executable includes Python and FFmpeg. Versions 2.0.0 and 2.0.2 are unsigned. Check the release notes and verify the SHA-256 checksum before opening it.
+The portable executable includes Python and FFmpeg. This release is unsigned. Check the release notes and verify the SHA-256 checksum before opening it.
 
 ## First launch
 
-Starting with the development build 2.0.3, read the [Terms of use](TERMS.md) and [Disclaimer](DISCLAIMER.md) in English or Hebrew. Choose **I agree** to continue or **Exit** to close. Use **Terms** to read both documents again. Acceptance is saved locally as a digest of the documents. A change to either document or removal of the settings file prompts a new choice.
+On first launch, read the [Terms of use](TERMS.md) and [Disclaimer](DISCLAIMER.md) in English or Hebrew. Choose **I agree** to continue or **Exit** to close. Use **Terms** to read both documents again. Acceptance is saved locally as a digest of the documents. A change to either document or removal of the settings file prompts a new choice.
 
 ## Save music
 
@@ -28,7 +28,7 @@ The app remembers the folder, format, quality, language and theme in `%LOCALAPPD
 
 ## הוראות בעברית
 
-מגרסת הפיתוח 2.0.3, בהפעלה הראשונה יוצגו [תנאי השימוש](TERMS.md) ו[הבהרת האחריות](DISCLAIMER.md). בחרו **אני מסכים** כדי להמשיך או **יציאה** כדי לסגור את התוכנה. האישור נשמר במחשב בלבד. אפשר לעיין במסמכים שוב דרך **תנאי שימוש**.
+בהפעלה הראשונה יוצגו [תנאי השימוש](TERMS.md) ו[הבהרת האחריות](DISCLAIMER.md). בחרו **אני מסכים** כדי להמשיך או **יציאה** כדי לסגור את התוכנה. האישור נשמר במחשב בלבד. אפשר לעיין במסמכים שוב דרך **תנאי שימוש**.
 
 בחרו **עברית** בראש החלון והדביקו קישור אחד בכל שורה. להורדת רשימה שלמה סמנו **הורדת פלייליסטים מלאים**.
 בחרו פורמט ואיכות, לחצו על **תיקיית שמירה…** ובחרו תיקייה במחשב. לחצו על **הורדה**. התוכנה תזכור את הבחירה גם בהפעלה הבאה.
