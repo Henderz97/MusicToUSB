@@ -1,4 +1,4 @@
-"""MusicToUSB 2.0.0 • Windows desktop application."""
+"""MusicToUSB {version} • Windows desktop application."""
 import json
 import locale
 import os
@@ -13,6 +13,8 @@ import audio_core as core
 
 CONFIG = Path(os.getenv("LOCALAPPDATA", Path.home())) / "MusicToUSB" / "settings.json"
 VERSION = "2.0.2"
+if __doc__:
+    __doc__ = __doc__.format(version=VERSION)
 
 
 def preferences(path):

@@ -9,10 +9,14 @@ from unittest.mock import patch
 import wave
 
 import audio_core as core
+import MusicToUSB
 from MusicToUSB import save, preferences
 
 
 class Tests(unittest.TestCase):
+    def test_documented_version(self):
+        self.assertTrue(MusicToUSB.__doc__.startswith(f"MusicToUSB {MusicToUSB.VERSION} "))
+
     def setUp(self):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
