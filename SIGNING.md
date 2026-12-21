@@ -1,16 +1,14 @@
 # Code signing policy
 
-**Status** — The SignPath integration is being set up. Versions 2.0.0, 2.0.2 and local preview builds are unsigned. Only releases explicitly marked as signed carry a verified signature.
-
-For releases signed through the Foundation: Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org/).
+**Status** — Signing is inactive. Current builds are unsigned. The workflow requires an approved signing account and credentials before it can publish signed releases.
 
 [Henderz97](https://github.com/Henderz97) maintains the project, reviews external contributions and approves signing requests. Repository and signing accounts must use MFA. Each release requires manual review of its source, build and tag before signing approval.
 
 ## Privacy
 
-MusicToUSB stores preferences locally. It has no app analytics or developer-operated server. When you request a download or playlist, yt-dlp contacts the source and associated media services. Those services receive network information including your IP address and the requested resource. Their own privacy policies apply, including [Google's policy](https://policies.google.com/privacy) for YouTube. Copying files to a local drive does not send them to the developer or SignPath.
+MusicToUSB stores preferences and a digest of the accepted terms and disclaimer locally. It has no app analytics or developer-operated server. When you request a download or playlist, yt-dlp contacts the source and associated media services. Those services receive network information including your IP address and the requested resource. Their own privacy policies apply, including [Google's policy](https://policies.google.com/privacy) for YouTube. Copying files to a local drive does not send them to the developer or SignPath.
 
-## Maintainer setup
+## Maintainer setup for a future approval
 
 The [Windows workflow](.github/workflows/windows.yml) checks the executable's product version against the release tag before requesting a signature.
 

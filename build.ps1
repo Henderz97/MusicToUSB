@@ -25,7 +25,8 @@ VSVersionInfo(
 "@ | Set-Content -Encoding utf8 build/version.txt
     python -m PyInstaller @extras --version-file build/version.txt --noconfirm --onefile --windowed --name MusicToUSB `
         --collect-all certifi --collect-all imageio_ffmpeg --collect-all yt_dlp --copy-metadata imageio-ffmpeg `
-        --collect-all yt_dlp_ejs --copy-metadata yt-dlp-ejs --copy-metadata yt-dlp --add-data "LICENSE:." MusicToUSB.py
+        --collect-all yt_dlp_ejs --copy-metadata yt-dlp-ejs --copy-metadata yt-dlp --add-data "LICENSE:." `
+        --add-data "TERMS.md:." --add-data "DISCLAIMER.md:." MusicToUSB.py
     if ($LASTEXITCODE) { throw "Packaging failed" }
 } finally {
     Pop-Location

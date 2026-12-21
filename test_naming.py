@@ -10,10 +10,22 @@ import wave
 
 import audio_core as core
 import MusicToUSB
+import consent
 from MusicToUSB import save, preferences
 
 
 class Tests(unittest.TestCase):
+    def test_consent(self):
+        pages = consent.documents(consent.ROOT)
+        self.assertIn("# Disclaimer", pages[0])
+        self.assertIn("# הבהרת אחריות", pages[1])
+        self.assertIsNone(consent.confirm(consent.ROOT, None, lambda _: False))
+        revision = consent.confirm(consent.ROOT, None, lambda _: True)
+        self.assertTrue(revision)
+        self.assertEqual(consent.confirm(consent.ROOT, revision, self.fail), revision)
+        with patch.object(consent, "documents", return_value=(pages[0], pages[1] + " edit")):
+            self.assertIsNone(consent.confirm(consent.ROOT, revision, lambda _: False))
+
     def test_documented_version(self):
         self.assertTrue(MusicToUSB.__doc__.startswith(f"MusicToUSB {MusicToUSB.VERSION} "))
 

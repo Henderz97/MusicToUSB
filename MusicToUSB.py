@@ -10,9 +10,10 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
 import audio_core as core
+import consent
 
 CONFIG = Path(os.getenv("LOCALAPPDATA", Path.home())) / "MusicToUSB" / "settings.json"
-VERSION = "2.0.2"
+VERSION = "2.0.3"
 if __doc__:
     __doc__ = __doc__.format(version=VERSION)
 
@@ -35,10 +36,12 @@ def save(data, path):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
+        self.withdraw()
         self.title("MusicToUSB   •   " + VERSION)
         self.geometry("850x700")
         self.minsize(710, 620)
         data = preferences(CONFIG)
+        self.accepted = data.get("accepted_notice")
         default_he = (locale.getlocale()[0] or "").lower().startswith(("he", "iw"))
         self.he = bool(data.get("he", default_he))
         self.dark = bool(data.get("dark", True))
@@ -54,7 +57,6 @@ class App(tk.Tk):
         self.style.theme_use("clam")
         self.build()
         self.protocol("WM_DELETE_WINDOW", self.close)
-        self.after(80, self.poll)
 
     def t(self, en, he):
         return he if self.he else en
@@ -62,9 +64,34 @@ class App(tk.Tk):
     def remember(self):
         try:
             save(dict(folder=self.folder.get(), he=self.he, dark=self.dark,
-                      format=self.fmt.get(), rate=self.rate.get()), CONFIG)
+                      format=self.fmt.get(), rate=self.rate.get(),
+                      accepted_notice=self.accepted), CONFIG)
         except OSError as exc:
             messagebox.showwarning(self.t("Settings", "הגדרות"), str(exc))
+
+    def notices(self, review=False):
+        def prompt(pages):
+            dialog = consent.Notice(self, pages, self.he, review)
+            agreed = dialog.show()
+            if agreed and dialog.hebrew != self.he:
+                self.he = dialog.hebrew
+                self.refresh_language()
+            return agreed
+
+        try:
+            if review:
+                prompt(consent.documents(consent.ROOT))
+                return
+            revision = consent.confirm(consent.ROOT, self.accepted, prompt)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror(self.t("Cannot load terms", "לא ניתן לטעון את התנאים"), str(exc))
+            return False
+        if not revision:
+            return False
+        if revision != self.accepted:
+            self.accepted = revision
+            self.remember()
+        return True
 
     def switch(self, field):
         setattr(self, field, not getattr(self, field))
@@ -136,6 +163,7 @@ class App(tk.Tk):
         ttk.Label(head, text="♫  MusicToUSB", font=("Segoe UI", 22, "bold"),
                   foreground=accent).pack(side=side)
         button(head, label_var("עברית", "English"), lambda: self.switch("he"), other)
+        button(head, label_var("Terms", "תנאי שימוש"), lambda: self.notices(review=True), other)
         button(head, label_var("Light", "בהיר") if self.dark else label_var("Dark", "כהה"),
                lambda: self.switch("dark"), other)
         line = row()
@@ -390,9 +418,13 @@ if __name__ == "__main__":
         import tempfile
         (Path(tempfile.gettempdir()) / "MusicToUSB-test.log").write_text(
             sink.getvalue(), encoding="utf-8")
-        if not result.wasSuccessful() or result.testsRun < 5:
+        if not result.wasSuccessful() or result.testsRun < 6:
             if sys.stderr:
                 print(sink.getvalue(), file=sys.stderr)
             sys.exit(1)
-    else:
+    elif app.notices():
+        app.deiconify()
+        app.after(80, app.poll)
         app.mainloop()
+    else:
+        app.destroy()
