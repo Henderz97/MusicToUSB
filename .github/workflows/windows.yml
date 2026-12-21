@@ -46,7 +46,8 @@ jobs:
 
   sign:
     needs: build
-    if: github.repository == 'Henderz97/MusicToUSB' && startsWith(github.ref, 'refs/tags/v')
+    # v2.0.2 is a manual, unsigned release pending Foundation approval.
+    if: github.repository == 'Henderz97/MusicToUSB' && startsWith(github.ref, 'refs/tags/v') && github.ref != 'refs/tags/v2.0.2'
     runs-on: windows-2025
     timeout-minutes: 120
     permissions:

@@ -12,7 +12,7 @@ from tkinter import ttk, filedialog, messagebox
 import audio_core as core
 
 CONFIG = Path(os.getenv("LOCALAPPDATA", Path.home())) / "MusicToUSB" / "settings.json"
-VERSION = "2.0.1"
+VERSION = "2.0.2"
 
 
 def preferences(path):
@@ -371,6 +371,8 @@ if __name__ == "__main__":
             app.he = hebrew
             app.dark = hebrew
             app.build()
+            expected = "העתקה לכונן חיצוני" if hebrew else "Copy audio to USB…"
+            assert any(isinstance(w, ttk.Button) and app.getvar(w.cget("textvariable")) == expected for w in app.controls)
             app.update()
         assert Path(core.imageio_ffmpeg.get_ffmpeg_exe()).is_file()
         app.destroy()

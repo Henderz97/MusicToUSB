@@ -1,6 +1,6 @@
 # Code signing policy
 
-**Status** — The SignPath integration is being set up. Version 2.0.0 and local preview builds are unsigned. Only releases explicitly marked as signed carry a verified signature.
+**Status** — The SignPath integration is being set up. Versions 2.0.0, 2.0.2 and local preview builds are unsigned. Only releases explicitly marked as signed carry a verified signature.
 
 For releases signed through the Foundation: Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org/).
 
@@ -15,5 +15,5 @@ MusicToUSB stores preferences locally. It has no app analytics or developer-oper
 1. After Foundation approval, connect just this GitHub repository using the [SignPath GitHub integration](https://docs.signpath.io/trusted-build-systems/github). Limit submission to this repository and the Windows workflow on release tags.
 2. Configure the default artifact as a ZIP containing MusicToUSB.exe at its root. Require product name MusicToUSB and a consistent product version. Sign only the outer executable with Authenticode and timestamping. Require manual approval for every release.
 3. In GitHub Settings → Secrets and variables → Actions, store the submitter-only token as the secret SIGNPATH_API_TOKEN. Set repository variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG and SIGNPATH_POLICY_SLUG to the values assigned in SignPath. Never put the token in a file, issue or build log.
-4. Update VERSION in MusicToUSB.py, merge to main, verify the Windows run and push a matching tag such as v2.0.1. Only tag runs request signing. Review and approve the request in SignPath within 110 minutes. The workflow verifies the publisher, timestamp, version and checksum before publishing. Missing settings or a rejected request stop publication.
+4. Update VERSION in MusicToUSB.py, merge to main, verify the Windows run and push a matching tag such as v2.0.3. Only tag runs request signing. Review and approve the request in SignPath within 110 minutes. The workflow verifies the publisher, timestamp, version and checksum before publishing. Missing settings or a rejected request stop publication.
 5. For retries, rerun all jobs on the same tag. Do not move an existing release tag. Check for an existing release or draft before retrying.

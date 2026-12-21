@@ -4,7 +4,7 @@ A Windows desktop app for saving audio locally and copying it to a USB drive. En
 
 **[Download MusicToUSB.exe for Windows x64](https://github.com/Henderz97/MusicToUSB/releases/latest/download/MusicToUSB.exe)** · [Release notes](https://github.com/Henderz97/MusicToUSB/releases/latest)
 
-The portable executable includes Python and FFmpeg. Version 2.0.0 is unsigned. Check the release notes and verify the SHA-256 checksum before opening it.
+The portable executable includes Python and FFmpeg. Versions 2.0.0 and 2.0.2 are unsigned. Check the release notes and verify the SHA-256 checksum before opening it.
 
 ## Save music
 
