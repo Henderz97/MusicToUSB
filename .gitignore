@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+Songs/
+MusicToUSB/
+*.mp3
+*.wav
+*.zip
+*.exe
+*.cer
+*.pfx
+*.pem
+.env*
+song-library.json
