@@ -1,7 +1,9 @@
+# Local Python environments and caches
 .venv/
 venv/
 __pycache__/
 *.py[cod]
+# Generated builds and local media
 build/
 dist/
 Songs/
@@ -10,6 +12,7 @@ MusicToUSB/
 *.wav
 *.zip
 *.exe
+# Local certificates, keys and environment settings
 *.cer
 *.pfx
 *.pem

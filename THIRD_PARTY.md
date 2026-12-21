@@ -1,5 +1,7 @@
 # Third-party notices for Windows x64
 
+See [requirements.txt](requirements.txt) for the Python package versions used to build the Windows executable.
+
 The application runs FFmpeg as a separate program. The imageio-ffmpeg Windows wheel provides FFmpeg 9.0.2 essentials by Gyan, built with GPL v3 features. FFmpeg retains its own license and copyright.
 
 - [FFmpeg sources](https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz) · [Windows build provider and source information](https://www.gyan.dev/ffmpeg/builds/) · [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)

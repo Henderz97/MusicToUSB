@@ -12,6 +12,8 @@ MusicToUSB stores preferences locally. It has no app analytics or developer-oper
 
 ## Maintainer setup
 
+The [Windows workflow](.github/workflows/windows.yml) checks the executable's product version against the release tag before requesting a signature.
+
 1. After Foundation approval, connect just this GitHub repository using the [SignPath GitHub integration](https://docs.signpath.io/trusted-build-systems/github). Limit submission to this repository and the Windows workflow on release tags.
 2. Configure the default artifact as a ZIP containing MusicToUSB.exe at its root. Require product name MusicToUSB and a consistent product version. Sign only the outer executable with Authenticode and timestamping. Require manual approval for every release.
 3. In GitHub Settings → Secrets and variables → Actions, store the submitter-only token as the secret SIGNPATH_API_TOKEN. Set repository variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG and SIGNPATH_POLICY_SLUG to the values assigned in SignPath. Never put the token in a file, issue or build log.

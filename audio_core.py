@@ -13,6 +13,7 @@ from urllib.parse import urlsplit, parse_qs
 import imageio_ffmpeg
 import yt_dlp
 
+# Each tuple starts with the FFmpeg encoder, followed by the quality choices shown in the UI.
 FORMATS = {"MP3": ("libmp3lame", "128", "192", "256", "320"),
            "M4A": ("aac", "128", "192", "256"), "WAV": ("pcm_s16le", "PCM")}
 

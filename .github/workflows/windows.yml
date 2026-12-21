@@ -1,4 +1,5 @@
 name: Windows build and signing
+# Branch builds test the executable. Only eligible release tags request signing.
 on:
   push:
     branches: [main]
