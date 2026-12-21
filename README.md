@@ -1,4 +1,6 @@
-# MusicToUSB 2.0
+# MusicToUSB
+
+[![Latest release](https://img.shields.io/github/v/release/Henderz97/MusicToUSB?label=Latest%20release)](https://github.com/Henderz97/MusicToUSB/releases/latest)
 
 A Windows desktop app for saving audio locally and copying it to a USB drive. English and Hebrew interfaces, light and dark themes, and no preset songs.
 
